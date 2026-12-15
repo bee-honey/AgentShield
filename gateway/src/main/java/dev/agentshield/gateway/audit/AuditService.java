@@ -37,9 +37,11 @@ public class AuditService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper canonicalJson;
     private final ObjectMapper json;
+    private final SecurityEventRules rules;
 
-    public AuditService(JdbcTemplate jdbc, ObjectMapper json) {
+    public AuditService(JdbcTemplate jdbc, ObjectMapper json, SecurityEventRules rules) {
         this.jdbc = jdbc;
+        this.rules = rules;
         this.json = json;
         this.canonicalJson = tools.jackson.databind.json.JsonMapper.builder()
                 .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
@@ -82,6 +84,15 @@ public class AuditService {
                     VALUES (?, ?, 'agent', ?, ?::jsonb, ?)
                     """, eventId, e.outboxEventType(), e.agentId() == null ? "unknown" : e.agentId(),
                     payload.toString(), e.traceId());
+        }
+        for (var event : rules.evaluate(e)) {
+            var payload = json.createObjectNode().put("rule", event.rule()).put("severity", event.severity())
+                    .put("reason", event.reason()).put("agent_id", e.agentId()).put("tool", e.toolName())
+                    .put("audit_seq", seq).put("run_id", e.runId()).put("session_id", e.sessionId());
+            jdbc.update("""
+                    INSERT INTO outbox (event_id, event_type, aggregate_type, aggregate_id, payload, trace_id)
+                    VALUES (?, 'security_event', 'agent', ?, ?::jsonb, ?)
+                    """, UUID.randomUUID(), e.agentId() == null ? "unknown" : e.agentId(), payload.toString(), e.traceId());
         }
         return new Appended(seq, eventId, hash);
     }
