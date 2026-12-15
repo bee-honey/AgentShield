@@ -10,7 +10,6 @@ import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.SerializationFeature;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +34,6 @@ public class AuditService {
     static final int MAX_CAPTURE_CHARS = 8192;
 
     private final JdbcTemplate jdbc;
-    private final ObjectMapper canonicalJson;
     private final ObjectMapper json;
     private final SecurityEventRules rules;
 
@@ -43,8 +41,6 @@ public class AuditService {
         this.jdbc = jdbc;
         this.rules = rules;
         this.json = json;
-        this.canonicalJson = tools.jackson.databind.json.JsonMapper.builder()
-                .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
     }
 
     @Transactional
@@ -171,19 +167,10 @@ public class AuditService {
     }
 
     private String canonical(JsonNode node) {
-        try {
-            // Round-trip through a tree so key order is deterministic.
-            return canonicalJson.writeValueAsString(canonicalJson.treeToValue(node, Object.class));
-        } catch (Exception ex) {
-            throw new IllegalStateException("cannot canonicalize audit field", ex);
-        }
+        return CanonicalJson.of(node);
     }
 
     static String sha256(String s) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception ex) {
-            throw new IllegalStateException(ex);
-        }
+        return CanonicalJson.sha256(s);
     }
 }

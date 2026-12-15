@@ -49,8 +49,10 @@ class McpGatewayTests {
         List<String> names = reply.path("result").path("tools").valueStream().map(t -> t.path("name").asString()).toList();
         assertThat(names).containsExactlyInAnyOrder("list_open_tickets", "get_ticket", "draft_ticket_response",
                 "search_previous_incidents", "list_services", "read_service_logs");
-        assertThat(rpc("security-analyst-agent", "security_analyst", "tools/list", Map.of())
-                .path("result").path("tools")).isEmpty();
+        List<String> analystTools = rpc("security-analyst-agent", "security_analyst", "tools/list", Map.of())
+                .path("result").path("tools").valueStream().map(t -> t.path("name").asString()).toList();
+        assertThat(analystTools).contains("query_audit_logs", "request_agent_suspension")
+                .doesNotContain("read_service_logs", "read_employee_records");
     }
 
     @Test

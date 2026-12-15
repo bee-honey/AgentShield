@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 import dev.agentshield.gateway.audit.AuditService;
+import dev.agentshield.gateway.internal.ShieldInternalTools;
 import dev.agentshield.gateway.policy.PolicyClient;
 import dev.agentshield.gateway.policy.PolicyClient.Decision;
 import dev.agentshield.gateway.policy.PolicyClient.PolicyUnavailableException;
@@ -50,10 +51,12 @@ public class McpService {
     private final AuditService audit;
     private final ObjectMapper json;
     private final Tracer tracer;
+    private final ShieldInternalTools internal;
 
     public McpService(Registry registry, PolicyClient policy, UpstreamClient upstream, AuditService audit,
-                      ObjectMapper json, Tracer tracer) {
+                      ObjectMapper json, Tracer tracer, ShieldInternalTools internal) {
         this.tracer = tracer;
+        this.internal = internal;
         this.registry = registry;
         this.policy = policy;
         this.upstream = upstream;
@@ -100,7 +103,10 @@ public class McpService {
             visible.values().forEach(t -> upstreams.add(t.upstream()));
             for (String up : upstreams) {
                 try {
-                    for (JsonNode t : upstream.request(up, "tools/list", json.createObjectNode()).path("tools")) {
+                    JsonNode listed = ShieldInternalTools.UPSTREAM.equals(up)
+                            ? json.createObjectNode().set("tools", json.valueToTree(internal.definitions()))
+                            : upstream.request(up, "tools/list", json.createObjectNode());
+                    for (JsonNode t : listed.path("tools")) {
                         Tool known = visible.get(t.path("name").asString(""));
                         if (known != null && known.upstream().equals(up)) {
                             tools.add(t);
@@ -179,7 +185,9 @@ public class McpService {
         forward.set("arguments", args);
         try {
             JsonNode result = traced("upstream.call", caller, toolName,
-                    () -> upstream.request(tool.upstream(), "tools/call", forward), r -> "ok");
+                    () -> ShieldInternalTools.UPSTREAM.equals(tool.upstream())
+                            ? internal.call(toolName, args, new ShieldInternalTools.Caller(caller.agentId(), caller.traceId()))
+                            : upstream.request(tool.upstream(), "tools/call", forward), r -> "ok");
             // Tools with untrusted output taint the session; if that cannot be recorded, the agent
             // must not receive the content (fail closed).
             boolean recorded = recordResult(caller, toolName, "ok", started, decision, tool.untrustedOutput() ? result : null, sessionKey);

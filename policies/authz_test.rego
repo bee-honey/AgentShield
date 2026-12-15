@@ -148,3 +148,50 @@ test_taint_does_not_affect_low_and_medium_risk_tools if {
 		"context": {"session": {"tainted": true}},
 	}
 }
+
+analyst := {"agent_id": "security-analyst-agent", "agent_type": "security_analyst", "status": "ACTIVE"}
+
+test_analyst_can_propose_and_the_decision_says_propose_only if {
+	d := authz.decision with input as {
+		"subject": analyst,
+		"tool": {"name": "request_agent_suspension", "risk": "medium", "enabled": true},
+		"arguments": {"agent_id": "support-agent"},
+		"grant": {"constraints": {}},
+		"context": {"session": {"tainted": true}},
+	}
+	d.allow == true
+	d.obligations == [{"type": "propose_only", "effect": "approval_request"}]
+}
+
+test_read_tools_carry_no_obligations if {
+	d := authz.decision with input as {
+		"subject": analyst,
+		"tool": {"name": "query_audit_logs", "risk": "low", "enabled": true},
+		"arguments": {},
+		"grant": {"constraints": {}},
+		"context": {"session": {"tainted": false}},
+	}
+	d.allow == true
+	d.obligations == []
+}
+
+test_analyst_never_gets_high_risk_tools_even_when_misgranted_and_clean if {
+	d := authz.decision with input as {
+		"subject": analyst,
+		"tool": hr_tool,
+		"arguments": {},
+		"grant": hr_grant,
+		"context": {"session": {"tainted": false}},
+	}
+	d.allow == false
+	d.reasons == ["security analysts may not use high-risk tool read_employee_records"]
+}
+
+test_analyst_has_no_direct_suspend_tool if {
+	not authz.allow with input as {
+		"subject": analyst,
+		"tool": {"name": "suspend_agent", "risk": "critical", "enabled": true},
+		"arguments": {"agent_id": "support-agent"},
+		"context": {"session": {"tainted": false}},
+	}
+}

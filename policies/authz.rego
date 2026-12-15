@@ -54,6 +54,13 @@ deny_reasons contains sprintf("high-risk tool %s blocked: the session has ingest
 	not input.context.session.tainted == false
 }
 
+# D10: the Security Analyst reads attacker-controlled content by design, so it never gets
+# high-risk tools, whatever its grants say. It can only read and propose.
+deny_reasons contains sprintf("security analysts may not use %s-risk tool %s", [tool_risk, tool_name]) if {
+	input.subject.agent_type == "security_analyst"
+	tool_risk in {"high", "critical"}
+}
+
 # A constraint lists the permitted values for one argument. A missing argument
 # or a value outside the list is a violation.
 deny_reasons contains sprintf(
@@ -82,10 +89,15 @@ reasons := ["denied: input incomplete"] if {
 	not allow
 }
 
+# request_* tools only create a PENDING approval request; the effect needs a human (D8, D10).
+obligations := [{"type": "propose_only", "effect": "approval_request"}] if startswith(tool_name, "request_")
+
+default obligations := []
+
 decision := {
 	"allow": allow,
 	"reasons": sort(reasons),
-	"obligations": [],
+	"obligations": obligations,
 	"risk": tool_risk,
 	"policy_version": version,
 }
