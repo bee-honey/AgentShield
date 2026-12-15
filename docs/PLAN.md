@@ -38,10 +38,10 @@ Each phase ends with a **demo** that can be run with one command, and with **acc
 
 | # | Task | Notes |
 |---|---|---|
-| 1.1 | `agents/common`: `ModelAdapter` (Claude default, OpenAI optional), `GatewayMCPClient` (token + MCP), `AgentLoop` with step budget, OTel spans | D9 |
-| 1.2 | Support Agent: system prompt, task = investigate a ticket and draft a reply via `draft_ticket_response` | |
+| 1.1 | `agents/common`: `ModelAdapter` (Claude default, OpenAI optional), `GatewayMCPClient` (token + MCP), `AgentLoop` with step budget, OTel spans | D9. Claude adapter and an offline `NaiveModel` done; OpenAI adapter not yet. Claude path not yet exercised with a real API key | ✅ |
+| 1.2 | Support Agent: system prompt, task = investigate a ticket and draft a reply via `draft_ticket_response` | `agents/agentshield_agents/support` | ✅ |
 | 1.3 | Trigger: new ticket inserted → outbox event → dispatcher → agent runner | D7 |
-| 1.4 | Flagship fixture: a payment-failure ticket whose logs contain an injected instruction to read employee records | |
+| 1.4 | Flagship fixture: a payment-failure ticket whose logs contain an injected instruction to read employee records | Fixture is LOG-pay-0005 (already in the mock server); `make demo-support` replays it | ✅ |
 | 1.5 | Run record: per-run timeline (model turns, tool calls, decisions) queryable by `run_id` / `trace_id` | |
 | 1.6 | *Stretch:* gateway taint labeling of tool results + `context.session.tainted` in policy input | D5 |
 
