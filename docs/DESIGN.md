@@ -131,6 +131,8 @@ Obligations cover things like `require_approval`, `redact:fields`, and `rate_lim
 
 **Approval-bypass resistance:** An approval is bound to the exact `(action, target, parameters_hash)`. Agents cannot create APPROVED rows, and no tool exposes that. Red Team tests specifically target this.
 
+*Update 2026-12-15 (Phase 2):* Approvals are implemented as described. The gateway exposes `/admin/approvals` to the realm role `agentshield-admin` only; agent tokens carry no such role. Approving re-computes `action_hash` from the stored action, target and parameters and refuses to act on a mismatch. Database triggers back this up: a request can only be created PENDING, its content is immutable, and its requester cannot decide it. Execution failures leave the request APPROVED and retryable. Temporal is still deferred.
+
 ### D9. Agent runtime: a plain Python tool-calling loop, model-agnostic
 
 **Decision:** `agents/common` provides:
@@ -151,6 +153,8 @@ Obligations cover things like `require_approval`, `redact:fields`, and `rate_lim
 - **Red Team:** can call only sandbox-tenant tools against synthetic data, with no production upstreams. The gateway enforces this by tenant routing, not by prompt.
 
 **Why:** Dogfooding. It also defends against the obvious attack: inject the analyst through the very log line it's investigating. The analyst reads attacker-controlled content by design.
+
+*Update 2026-12-15 (Phase 2):* `shield-internal` is served **inside the gateway** rather than as a separate MCP server, because it needs the audit store; it is still reached through the normal authentication, policy and audit steps, so the analyst is governed like everyone else. The analyst reads what other agents saw through `get_tool_result`, backed by a bounded capture of results from tools flagged `untrusted_output`. That capture is also what marks a session tainted (D5).
 
 ### D11. Observability: OpenTelemetry end to end
 

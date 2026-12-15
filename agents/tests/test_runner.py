@@ -3,8 +3,9 @@ from starlette.testclient import TestClient
 
 from agentshield_agents.common.gateway import ToolOutcome
 from agentshield_agents.common.scripted import NaiveModel
-from agentshield_agents.runner.app import create_app
+from agentshield_agents.runner.app import Handler, create_app
 from agentshield_agents.runner.store import RunStore
+from agentshield_agents.support.agent import run_support_agent
 
 EVENT = {"event_id": "e-1", "event_type": "ticket.created", "aggregate_id": "T-9", "payload": {"ticket_id": "T-9"}}
 
@@ -30,8 +31,12 @@ def store():
 
 
 def make(store, client_factory=FakeClient):
-    app = create_app(store, "naive", lambda ticket_id: NaiveModel(ticket_id), client_factory, run_in_thread=False)
-    return TestClient(app)
+    handler = Handler(
+        "support-agent", "naive",
+        lambda ev: (ev.get("payload") or {}).get("ticket_id"),
+        lambda ev, run_id: run_support_agent(ev["payload"]["ticket_id"], NaiveModel(ev["payload"]["ticket_id"]), client_factory(run_id)),
+    )
+    return TestClient(create_app(store, {"ticket.created": handler}, run_in_thread=False))
 
 
 def test_event_triggers_a_run_that_is_recorded_with_its_timeline(store):
@@ -42,7 +47,8 @@ def test_event_triggers_a_run_that_is_recorded_with_its_timeline(store):
     assert r.status_code == 202
     run = http.get(f"/runs/{r.json()['run_id']}").json()
     assert run["status"] == "completed"
-    assert run["ticket_id"] == "T-9"
+    assert run["subject"] == "T-9"
+    assert run["agent_id"] == "support-agent"
     assert [e["status"] for e in run["events"]].count("denied") == 1
     assert run["turns"][0]["tool_calls"] == ["get_ticket"]
     assert run["final_text"]

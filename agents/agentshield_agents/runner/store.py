@@ -12,7 +12,9 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     run_id      TEXT PRIMARY KEY,
     event_id    TEXT UNIQUE,          -- trigger event; makes delivery idempotent
-    ticket_id   TEXT,
+    agent_id    TEXT,
+    trigger_type TEXT,
+    subject     TEXT,             -- what the run is about: a ticket id, a security event rule, ...
     model       TEXT,
     status      TEXT NOT NULL,        -- running | completed | step_budget | failed
     trace_id    TEXT,
@@ -37,15 +39,21 @@ class RunStore:
         self._lock = threading.Lock()
         with self._lock:
             self._db.execute(_SCHEMA)
+            cols = {r["name"] for r in self._db.execute("PRAGMA table_info(runs)")}
+            if "ticket_id" in cols:  # a store created by the Phase 1 runner
+                self._db.execute("ALTER TABLE runs RENAME COLUMN ticket_id TO subject")
+                self._db.execute("ALTER TABLE runs ADD COLUMN agent_id TEXT")
+                self._db.execute("ALTER TABLE runs ADD COLUMN trigger_type TEXT")
             self._db.commit()
 
-    def start(self, run_id: str, event_id: str, ticket_id: str, model: str) -> bool:
+    def start(self, run_id: str, event_id: str, agent_id: str, trigger_type: str, subject: str, model: str) -> bool:
         """Registers a run for a trigger event. Returns False if the event was already seen."""
         with self._lock:
             try:
                 self._db.execute(
-                    "INSERT INTO runs (run_id, event_id, ticket_id, model, status, started_at) VALUES (?,?,?,?, 'running', ?)",
-                    (run_id, event_id, ticket_id, model, _now()),
+                    "INSERT INTO runs (run_id, event_id, agent_id, trigger_type, subject, model, status, started_at) "
+                    "VALUES (?,?,?,?,?,?, 'running', ?)",
+                    (run_id, event_id, agent_id, trigger_type, subject, model, _now()),
                 )
                 self._db.commit()
                 return True

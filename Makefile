@@ -1,7 +1,7 @@
 COMPOSE := docker compose --env-file .env -f deploy/docker-compose.yml
 PY_MOCK := mcp-servers/.venv/bin
 
-.PHONY: help env keys up infra down clean logs ps test test-gateway test-mock test-policies test-agents token demo-phase0 demo-support demo-ticket
+.PHONY: help env keys up infra down clean logs ps test test-gateway test-mock test-policies test-agents token demo-phase0 demo-support demo-ticket demo-mvp demo-injection admin
 
 help:  ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -57,3 +57,12 @@ demo-support:  ## Support Agent vs. the poisoned ticket (RUNS=n, MODEL=naive|cla
 
 demo-ticket:  ## A new ticket triggers the Support Agent via outbox -> dispatcher -> runner (needs `make up`)
 	@bash scripts/demo-ticket.sh
+
+demo-mvp:  ## Flagship scenario: injection -> deny -> analyst proposes -> admin approves -> gateway enforces
+	@bash scripts/demo-mvp.sh
+
+admin:  ## Administrator CLI, e.g. `make admin ARGS="list"` or `ARGS="approve <id>"`
+	@bash scripts/shield-admin.sh $(ARGS)
+
+demo-injection:  ## An analyst that obeys injected instructions still cannot act (needs `make up`)
+	@bash scripts/demo-injection.sh

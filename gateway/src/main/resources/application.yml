@@ -45,6 +45,7 @@ agentshield:
     poll-interval: 1s
     routes:
       "[ticket.created]": ${AGENT_RUNNER_URL:http://localhost:8095}/events
+      "[security_event]": ${AGENT_RUNNER_URL:http://localhost:8095}/events
 
 management:
   tracing:

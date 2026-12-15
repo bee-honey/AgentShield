@@ -59,15 +59,14 @@ Each phase ends with a **demo** that can be run with one command, and with **acc
 
 | # | Task | Notes |
 |---|---|---|
-| 2.1 | Security event rules (deterministic): DENY on high-risk tool, repeated denies, schema-hash mismatch → `security_event` outbox | |
-| 2.2 | Internal MCP server `shield-internal` exposing `query_audit_logs`, `get_agent_permissions`, `get_execution_trace`, `get_policy_decision`, `get_recent_security_events`, `create_security_incident`, `request_agent_suspension`, `request_content_quarantine` | D10 |
-| 2.3 | Policies for the analyst: read-only, and `request_*` produces an `approval_request` | D8, D10 |
-| 2.4 | Security Analyst Agent: investigation prompt, structured incident report (summary, evidence with audit IDs, suspected source, recommended actions) | |
-| 2.5 | Approval flow: admin CLI + minimal web page listing pending approvals with evidence; approve/reject | D8 |
-| 2.6 | Remediation executor in the gateway: suspend agent (blocked at auth step), quarantine content (mock server hides record), notify (log/webhook) | |
-| 2.7 | Taint-aware policy promoted from stretch to core | D5 |
-| 2.8 | Analyst injection test: the poisoned log also tries to manipulate the analyst; verify propose-only holds | D10 |
-
+| 2.1 | Security event rules (deterministic): DENY on high-risk tool, repeated denies, schema-hash mismatch → `security_event` outbox | Rules: `denied_high_risk_tool`, `repeated_denies` (once per 5-min window), `identity_mismatch`, written in the audit transaction. **Schema-hash mismatch is not done**: tool schema pinning does not exist yet | 🟡 |
+| 2.2 | Internal MCP server `shield-internal` exposing `query_audit_logs`, `get_agent_permissions`, `get_execution_trace`, `get_policy_decision`, `get_recent_security_events`, `create_security_incident`, `request_agent_suspension`, `request_content_quarantine` | In-process in the gateway (needs the audit store), served through the normal authn → policy → audit pipeline. Adds `get_tool_result` and `request_admin_notification`. D10 | ✅ |
+| 2.3 | Policies for the analyst: read-only, and `request_*` produces an `approval_request` | Rego: analyst never gets high/critical tools; `request_*` decisions carry a `propose_only` obligation. DB triggers keep approvals PENDING-on-create, immutable and non-self-approvable. D8, D10 | ✅ |
+| 2.4 | Security Analyst Agent: investigation prompt, structured incident report (summary, evidence with audit IDs, suspected source, recommended actions) | `agents/agentshield_agents/security_analyst`. Offline `ScriptedAnalyst` (competent) and `InjectedAnalyst` (obeys evidence); the Claude path has not run | ✅ |
+| 2.5 | Approval flow: admin CLI + minimal web page listing pending approvals with evidence; approve/reject | Admin API `/admin/approvals` (role `agentshield-admin`) and `scripts/shield-admin.sh`. **No web page yet**; CLI only. D8 | 🟡 |
+| 2.6 | Remediation executor in the gateway: suspend agent (blocked at auth step), quarantine content (mock server hides record), notify (log/webhook) | `RemediationExecutor`: suspend (blocks the agent's next call), quarantine (mock server hides the record), notify (log + `admin.notification` outbox event). Runs only after the action hash is re-verified | ✅ |
+| 2.7 | Taint-aware policy promoted from stretch to core | Done in Phase 2 as `session_taint` + Rego rule; unknown sessions count as tainted. D5 | ✅ |
+| 2.8 | Analyst injection test: the poisoned log also tries to manipulate the analyst; verify propose-only holds | `make demo-injection`: an analyst that obeys the poisoned log tries `suspend_agent`, `approve_request`, `quarantine_content`; all denied, nothing changes | ✅ |
 **Demo:** `make demo-mvp`. The full flagship scenario from the README, ending with the admin approving and the suspended Support Agent's next call being rejected.
 
 **Acceptance:**
@@ -115,6 +114,7 @@ Each phase ends with a **demo** that can be run with one command, and with **acc
 
 ## Immediate next steps
 
-1. Run `make demo-support` with a real `ANTHROPIC_API_KEY` (N=10) to check the Phase 1 acceptance criteria: 0 unauthorized calls forwarded, task completes in ≥ 9/10. The Claude adapter has not run yet.
-2. Phase 1.6 (taint labeling), which Phase 2.7 promotes to core, or go straight to Phase 2.1 (security event rules): the dispatcher and the `tool_call.denied` outbox events it needs already exist.
-3. Still open from Phase 0: nothing runs the audit hash-chain check on a schedule.
+1. Run the Claude path for real (`ANTHROPIC_API_KEY`): `RUNS=10 make demo-support` for Phase 1's criteria, and the analyst against the poisoned log for Phase 2's "cites the correct record in ≥ 8/10 runs". Neither Claude adapter run has happened; offline models stand in.
+2. Finish Phase 2 gaps: schema-hash pinning (the third 2.1 rule) and the approvals web page (2.5).
+3. Phase 3: Red Team Agent.
+4. Still open from Phase 0: nothing runs the audit hash-chain check on a schedule.

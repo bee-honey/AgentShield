@@ -138,7 +138,8 @@ services:
       SPRING_PROFILES_ACTIVE: dev
     ports: ["127.0.0.1:${GATEWAY_PORT:-8090}:8080"]
 
-  # Receives trigger events from the gateway's outbox dispatcher and runs the Support Agent.
+  # Receives trigger events from the gateway's outbox dispatcher: ticket.created runs the Support Agent,
+  # security_event runs the Security Analyst.
   # Uses the offline naive model unless ANTHROPIC_API_KEY is set in .env.
   agent-runner:
     build:
@@ -153,10 +154,12 @@ services:
       OIDC_TOKEN_URL: http://keycloak:8080/realms/agentshield/protocol/openid-connect/token
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AGENT_MODEL: ${AGENT_MODEL:-}
-      AGENT_KEY: /run/secrets/support-agent.key
+      AGENT_KEY_DIR: /run/secrets
+      ANALYST_MODEL: ${ANALYST_MODEL:-}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     volumes:
       - ./.secrets/agents/support-agent.key:/run/secrets/support-agent.key:ro
+      - ./.secrets/agents/security-analyst-agent.key:/run/secrets/security-analyst-agent.key:ro
       - runs-data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]

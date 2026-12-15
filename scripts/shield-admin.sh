@@ -28,12 +28,15 @@ show() {
 
 cmd="${1:-list}"; shift || true
 case "$cmd" in
-  list)    show "$GATEWAY/admin/approvals?status=${1:-PENDING}" | python3 -c '
-import json,sys
-rows=json.load(sys.stdin)
-if not rows: print("no requests")
+  list)    show "$GATEWAY/admin/approvals?status=${1:-PENDING}" | python3 -c "
+import json, sys
+rows = json.load(sys.stdin)
+if not rows:
+    print('no requests')
 for r in rows:
-    print(f"{r[\"id\"]}  {r[\"status\"]:9} {r[\"action\"]} -> {r[\"target\"]}\n    by {r[\"requested_by\"]}: {r[\"justification\"]}")' ;;
+    print(r['id'] + '  ' + r['status'].ljust(9) + ' ' + r['action'] + ' -> ' + r['target'])
+    print('    by ' + r['requested_by'] + ': ' + r['justification'])
+" ;;
   show)    show "$GATEWAY/admin/approvals/${1:?id}" ;;
   approve) show -X POST "$GATEWAY/admin/approvals/${1:?id}/approve" -d "$(python3 -c 'import json,sys; print(json.dumps({"note": sys.argv[1]}))' "${2:-approved via CLI}")" ;;
   reject)  show -X POST "$GATEWAY/admin/approvals/${1:?id}/reject" -d "$(python3 -c 'import json,sys; print(json.dumps({"note": sys.argv[1]}))' "${2:-rejected via CLI}")" ;;
