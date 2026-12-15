@@ -39,8 +39,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check Rego
-        run: docker run --rm -v "$PWD/policies:/policies:ro" openpolicyagent/opa:1.2.0 check /policies
+      - name: Check and test Rego
+        run: |
+          docker run --rm -v "$PWD/policies:/policies:ro" openpolicyagent/opa:1.2.0 check /policies
+          docker run --rm -v "$PWD/policies:/policies:ro" openpolicyagent/opa:1.2.0 test /policies
 
   deploy-config:
     runs-on: ubuntu-latest

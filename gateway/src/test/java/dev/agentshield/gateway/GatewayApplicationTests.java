@@ -46,7 +46,7 @@ class GatewayApplicationTests {
 
     @Test
     void appRoleCanAppendAuditEventsButNotRewriteThem() {
-        long seq = 1_000_000 + (long) (Math.random() * 1_000_000);
+        long seq = -1 - (long) (Math.random() * 1_000_000); // negative: outside the gateway chain
         jdbc.update("""
                 INSERT INTO audit_event (seq, event_id, occurred_at, event_type, prev_hash, hash)
                 VALUES (?, ?, now(), 'test', 'p', ?)
@@ -71,11 +71,11 @@ class GatewayApplicationTests {
              Statement st = owner.createStatement()) {
             st.executeUpdate("""
                     INSERT INTO audit_event (seq, event_id, occurred_at, event_type, prev_hash, hash)
-                    VALUES (42, gen_random_uuid(), now(), 'test', 'p', 'h-owner')
+                    VALUES (-42, gen_random_uuid(), now(), 'test', 'p', 'h-owner')
                     """);
-            assertThatThrownBy(() -> st.executeUpdate("UPDATE audit_event SET event_type = 'x' WHERE seq = 42"))
+            assertThatThrownBy(() -> st.executeUpdate("UPDATE audit_event SET event_type = 'x' WHERE seq = -42"))
                     .hasMessageContaining("append-only");
-            assertThatThrownBy(() -> st.executeUpdate("DELETE FROM audit_event WHERE seq = 42"))
+            assertThatThrownBy(() -> st.executeUpdate("DELETE FROM audit_event WHERE seq = -42"))
                     .hasMessageContaining("append-only");
             assertThatThrownBy(() -> st.executeUpdate("TRUNCATE audit_event"))
                     .hasMessageContaining("append-only");

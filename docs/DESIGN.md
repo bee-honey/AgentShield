@@ -64,6 +64,8 @@ Steps 6 and 7 are ordered on purpose: if audit fails, the call is not forwarded.
 
 *Update 2026-11-19:* Probing the mock servers (Python MCP SDK 2.3, stateless mode, JSON responses) showed that a tool call is a single HTTP POST of JSON-RPC with a JSON reply: no session and no SSE stream needed. A hand-rolled client and endpoint in the gateway is therefore a small, low-risk fallback. The 0.5 spike now only decides whether the Java SDK adds enough to justify the dependency.
 
+*Update 2026-12-15 (task 0.5):* Decision: **hand-rolled**. The gateway speaks the MCP JSON-RPC subset it needs (`initialize`, `ping`, `tools/list`, `tools/call`) over a single POST, with JSON replies, and calls upstreams the same way (about 150 lines in `McpService` and `UpstreamClient`). The Java SDK would add a dependency and session/stream machinery we don't use, and a proxy needs to inspect and gate every message anyway. Revisit if we need server-initiated messages (sampling, notifications) or SSE.
+
 ### D3. Agent identity: Keycloak, one OAuth2 client per agent, `private_key_jwt`
 
 **Decision:** Each agent is a confidential Keycloak client. It authenticates with a signed JWT assertion (`private_key_jwt`) instead of a shared secret, and receives short-lived access tokens (5 minutes). The token carries `agent_id`, `agent_type`, `owner` and assigned roles/scopes.
@@ -92,6 +94,8 @@ Obligations cover things like `require_approval`, `redact:fields`, and `rate_lim
 **Alternatives:** Cedar, which is also deterministic, analyzable and simpler to read. It's a strong contender, and we may revisit it for the Access Review Agent's "what can this agent do?" analysis. Hand-written Java rules (not reviewable as policy). LLM-as-judge (rejected by the core principle).
 
 **Data:** Agent→permission grants live in Postgres (the source of truth) and are pushed to OPA as data via the bundle API. Policies stay pure functions of input and data.
+
+*Update 2026-12-15:* In Phase 0 the gateway reads the agent's unexpired grant row for each call and passes it to OPA **in the input** (`input.grant.constraints`), instead of pushing data via bundles. Policy stays a pure function and is trivially testable, and there is no sync lag between a revoked grant and OPA. The cost is one extra query per call. Bundle push remains the plan if grants grow large or we want OPA decision logs to be self-contained. Argument constraints map an argument name to its permitted values; a constrained argument that is missing is a deny.
 
 ### D5. Taint / provenance tracking (Phase 1 stretch, Phase 2 core)
 

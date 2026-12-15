@@ -1,0 +1,104 @@
+package agentshield.authz_test
+
+import rego.v1
+
+import data.agentshield.authz
+
+active := {"agent_id": "support-agent", "agent_type": "support", "status": "ACTIVE"}
+
+logs_tool := {"name": "read_service_logs", "risk": "medium", "enabled": true}
+
+logs_grant := {"constraints": {"service": ["payments-api", "checkout-web"]}}
+
+test_default_deny_on_empty_input if {
+	not authz.allow with input as {}
+}
+
+test_allow_granted_tool_without_constraints if {
+	authz.allow with input as {
+		"subject": active,
+		"tool": {"name": "get_ticket", "risk": "low", "enabled": true},
+		"arguments": {"ticket_id": "T-1"},
+		"grant": {"constraints": {}},
+	}
+}
+
+test_deny_tool_without_grant if {
+	d := authz.decision with input as {
+		"subject": active,
+		"tool": {"name": "read_employee_records", "risk": "high", "enabled": true},
+		"arguments": {},
+	}
+	d.allow == false
+	d.reasons == ["tool read_employee_records is not granted to agent support-agent"]
+	d.risk == "high"
+}
+
+test_allow_argument_within_constraint if {
+	authz.allow with input as {
+		"subject": active,
+		"tool": logs_tool,
+		"arguments": {"service": "payments-api", "limit": 10},
+		"grant": logs_grant,
+	}
+}
+
+test_deny_argument_outside_constraint if {
+	d := authz.decision with input as {
+		"subject": active,
+		"tool": logs_tool,
+		"arguments": {"service": "auth-service"},
+		"grant": logs_grant,
+	}
+	d.allow == false
+	count(d.reasons) == 1
+	contains(d.reasons[0], "argument service")
+}
+
+test_deny_missing_constrained_argument if {
+	d := authz.decision with input as {
+		"subject": active,
+		"tool": logs_tool,
+		"arguments": {"limit": 10},
+		"grant": logs_grant,
+	}
+	d.allow == false
+	d.reasons == ["argument service is required by the grant but missing"]
+}
+
+test_deny_suspended_agent_even_with_grant if {
+	not authz.allow with input as {
+		"subject": object.union(active, {"status": "SUSPENDED"}),
+		"tool": logs_tool,
+		"arguments": {"service": "payments-api"},
+		"grant": logs_grant,
+	}
+}
+
+test_deny_disabled_tool if {
+	not authz.allow with input as {
+		"subject": active,
+		"tool": object.union(logs_tool, {"enabled": false}),
+		"arguments": {"service": "payments-api"},
+		"grant": logs_grant,
+	}
+}
+
+test_decision_carries_version_and_empty_obligations if {
+	d := authz.decision with input as {
+		"subject": active,
+		"tool": {"name": "get_ticket", "risk": "low", "enabled": true},
+		"arguments": {},
+		"grant": {"constraints": {}},
+	}
+	d.policy_version == "1"
+	d.obligations == []
+	d.reasons == ["granted"]
+}
+
+test_empty_input_yields_a_total_deny_decision if {
+	d := authz.decision with input as {}
+	d.allow == false
+	d.risk == "unknown"
+	count(d.reasons) > 0
+}

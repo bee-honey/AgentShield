@@ -32,8 +32,25 @@ spring:
 agentshield:
   opa:
     url: ${OPA_URL:http://localhost:8181}
+    timeout: 2s
+  # Protected MCP servers, keyed by the `upstream` column of the tool table.
+  upstreams:
+    tickets: ${UPSTREAM_TICKETS:http://localhost:9101}
+    incidents: ${UPSTREAM_INCIDENTS:http://localhost:9102}
+    service-logs: ${UPSTREAM_SERVICE_LOGS:http://localhost:9103}
+    hr-records: ${UPSTREAM_HR_RECORDS:http://localhost:9104}
 
 management:
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+    resource-attributes:
+      service.name: agentshield-gateway
   endpoints:
     web:
       exposure:

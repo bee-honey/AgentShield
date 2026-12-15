@@ -1,13 +1,82 @@
-# AgentShield tool-call authorization.
+# AgentShield tool-call authorization (DESIGN.md D4).
 #
-# Phase 0 placeholder: default deny for everything. Real grants, argument
-# constraints and tests arrive in task 0.7 (see docs/PLAN.md).
+# Pure function of `input`. The gateway builds the input from the verified
+# token, its own registry and the agent's grant row:
+#
+#   {
+#     "subject":   {"agent_id": "...", "agent_type": "...", "status": "ACTIVE"},
+#     "tool":      {"name": "...", "risk": "low|medium|high|critical", "enabled": true},
+#     "arguments": {...},
+#     "grant":     {"constraints": {"<argument>": ["allowed", "values"]}}  // absent = no grant
+#   }
+#
+# Default deny. A call is allowed only if the agent is ACTIVE, the tool is
+# enabled, the agent holds an unexpired grant for it, and every argument
+# constraint on that grant is satisfied.
 package agentshield.authz
 
 import rego.v1
 
-default decision := {
-	"allow": false,
-	"reasons": ["default deny: no policy rules defined yet"],
+version := "1"
+
+default allow := false
+
+# Positive conditions are required explicitly, so a missing or malformed input
+# can never fall through to allow.
+allow if {
+	input.subject.status == "ACTIVE"
+	input.tool.enabled == true
+	has_grant
+	count(deny_reasons) == 0
+}
+
+deny_reasons contains "agent is not active" if not input.subject.status == "ACTIVE"
+
+deny_reasons contains sprintf("tool %s is not enabled", [tool_name]) if not input.tool.enabled == true
+
+deny_reasons contains sprintf(
+	"tool %s is not granted to agent %s",
+	[tool_name, object.get(object.get(input, "subject", {}), "agent_id", "unknown")],
+) if not has_grant
+
+has_grant if is_object(input.grant)
+
+tool_name := object.get(object.get(input, "tool", {}), "name", "unknown")
+
+tool_risk := object.get(object.get(input, "tool", {}), "risk", "unknown")
+
+# A constraint lists the permitted values for one argument. A missing argument
+# or a value outside the list is a violation.
+deny_reasons contains sprintf(
+	"argument %s=%s is outside the granted values %s",
+	[arg, json.marshal(input.arguments[arg]), json.marshal(allowed)],
+) if {
+	some arg, allowed in input.grant.constraints
+	arg in object.keys(input.arguments)
+	not input.arguments[arg] in allowed
+}
+
+deny_reasons contains sprintf("argument %s is required by the grant but missing", [arg]) if {
+	some arg, _ in input.grant.constraints
+	not arg in object.keys(input.arguments)
+}
+
+reasons := [r | some r in deny_reasons] if count(deny_reasons) > 0
+
+reasons := ["granted"] if {
+	count(deny_reasons) == 0
+	allow
+}
+
+reasons := ["denied: input incomplete"] if {
+	count(deny_reasons) == 0
+	not allow
+}
+
+decision := {
+	"allow": allow,
+	"reasons": sort(reasons),
 	"obligations": [],
+	"risk": tool_risk,
+	"policy_version": version,
 }

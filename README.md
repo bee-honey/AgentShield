@@ -8,7 +8,7 @@ AgentShield sits between LLM-powered agents and the resources they act on. Every
 
 No LLM ever decides whether a tool call is allowed. Agents, including AgentShield's own security agents, can only propose actions; policy code makes the decision, and high-impact changes need a human's approval.
 
-> **Status:** Phase 0 (foundations) in progress. The local stack runs, agents authenticate with `private_key_jwt`, and the schema and mock resources are in place. The gateway's MCP endpoint and the policies come next. See [docs/PLAN.md](docs/PLAN.md).
+> **Status:** Phase 0 (foundations) is complete. Agents authenticate with `private_key_jwt`, and the gateway authorizes every tool call against Rego policy, writes a hash-chained audit record and traces it, failing closed if OPA or the audit store is down. Try it with `make demo-phase0`. Next: the Support Agent (Phase 1). See [docs/PLAN.md](docs/PLAN.md).
 
 ## Quickstart
 
@@ -17,7 +17,8 @@ Requires Docker, Java 21 and Python 3.12+.
 ```bash
 make up            # creates .env, generates dev agent keys, starts the stack
 make token         # decoded access token for support-agent (AGENT=... for others)
-make test          # mock server tests + gateway tests (Testcontainers)
+make test          # policy, mock server and gateway tests (Docker needed)
+make demo-phase0   # allowed vs denied call, then the audit rows
 make down          # stop (make clean also deletes data)
 ```
 

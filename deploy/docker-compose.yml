@@ -117,6 +117,11 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       keycloak: {condition: service_healthy}
+      opa: {condition: service_started}
+      mcp-tickets: {condition: service_healthy}
+      mcp-incidents: {condition: service_healthy}
+      mcp-service-logs: {condition: service_healthy}
+      mcp-hr-records: {condition: service_healthy}
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/agentshield
       DB_APP_PASSWORD: ${AGENTSHIELD_APP_PASSWORD}
@@ -124,6 +129,11 @@ services:
       OIDC_ISSUER: http://localhost:8180/realms/agentshield
       OIDC_JWKS_URI: http://keycloak:8080/realms/agentshield/protocol/openid-connect/certs
       OPA_URL: http://opa:8181
+      UPSTREAM_TICKETS: http://mcp-tickets:8000
+      UPSTREAM_INCIDENTS: http://mcp-incidents:8000
+      UPSTREAM_SERVICE_LOGS: http://mcp-service-logs:8000
+      UPSTREAM_HR_RECORDS: http://mcp-hr-records:8000
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       SPRING_PROFILES_ACTIVE: dev
     ports: ["127.0.0.1:${GATEWAY_PORT:-8090}:8080"]
 

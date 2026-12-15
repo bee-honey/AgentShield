@@ -16,11 +16,11 @@ Each phase ends with a **demo** that can be run with one command, and with **acc
 | 0.2 | Keycloak realm export: `agentshield` realm, clients for `support-agent` and `security-analyst-agent`, `private_key_jwt` | D3. Keys generated per checkout by `make keys` | ✅ |
 | 0.3 | Postgres schema + migrations (Flyway): `agent`, `agent_grant`, `audit_event` (hash chain), `outbox`, `approval_request` | D6, D7, D8. Owner/app role split, append-only triggers | ✅ |
 | 0.4 | Mock MCP servers: `tickets`, `incidents`, `service-logs`, `hr-records` with synthetic fixtures | D12 | ✅ |
-| 0.5 | **Spike:** Java MCP SDK vs. hand-rolled Streamable HTTP JSON-RPC. Pick one and record it in DESIGN.md | D2 risk (reduced, see D2 update) | |
-| 0.6 | Gateway: JWT auth, tool registry and routing, `tools/list` filtering, `tools/call` → OPA → forward | D1. JWT auth done | 🟡 |
-| 0.7 | Rego policy v1: default deny, per-agent-type tool grants, argument constraints for `read_service_logs` + `opa test` | D4 | |
-| 0.8 | Audit write + outbox in one transaction; fail closed if OPA or the DB is down | D6, D7 | |
-| 0.9 | OTel instrumentation in the gateway; trace visible in Jaeger | D11 | |
+| 0.5 | **Spike:** Java MCP SDK vs. hand-rolled Streamable HTTP JSON-RPC. Pick one and record it in DESIGN.md | D2 update 2026-12-15: hand-rolled | ✅ |
+| 0.6 | Gateway: JWT auth, tool registry and routing, `tools/list` filtering, `tools/call` → OPA → forward | D1. `initialize`, `tools/list` filtering, `tools/call` → OPA → audit → forward | ✅ |
+| 0.7 | Rego policy v1: default deny, per-agent-type tool grants, argument constraints for `read_service_logs` + `opa test` | D4. Grants arrive in the OPA input (see D4 update); 10 `opa test` cases, run in CI | ✅ |
+| 0.8 | Audit write + outbox in one transaction; fail closed if OPA or the DB is down | D6, D7. Gateway tests cover OPA down and audit down (nothing forwarded); `AuditService.verifyChain()` checks the hash chain | ✅ |
+| 0.9 | OTel instrumentation in the gateway; trace visible in Jaeger | D11. Spans `policy.decide`, `upstream.call`; `trace_id` stored on audit rows | ✅ |
 
 **Demo:** `make demo-phase0`. A script authenticates as `support-agent`, calls an allowed tool (ALLOW, forwarded) and then `read_employee_records` (DENY), and prints the audit rows.
 
@@ -115,6 +115,6 @@ Each phase ends with a **demo** that can be run with one command, and with **acc
 
 ## Immediate next steps
 
-1. Phase 0.5 spike, then 0.6: the gateway MCP endpoint (`tools/list` filtering, `tools/call` → OPA → forward).
-2. Phase 0.7 Rego policy v1 with tests.
-3. Phase 0.8 audit hash chain + outbox, then the `make demo-phase0` script.
+1. Phase 1: `agents/common` (model adapter, gateway MCP client, agent loop) and the Support Agent (1.1, 1.2).
+2. Phase 1.3: the outbox dispatcher, which Phase 2 builds on.
+3. Not yet done from Phase 0: a hash-chain verification job (the check exists as `AuditService.verifyChain()` but nothing runs it), and the outbox has no consumer yet.

@@ -3,6 +3,8 @@ package dev.agentshield.gateway;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -26,6 +28,32 @@ class TestcontainersConfiguration {
                 .withCopyFileToContainer(
                         MountableFile.forHostPath("../deploy/postgres/init-roles.sh", 0755),
                         "/docker-entrypoint-initdb.d/10-init-roles.sh");
+    }
+
+    /** The real OPA with the real policies from {@code policies/}. */
+    @Bean
+    GenericContainer<?> opaContainer() {
+        return new GenericContainer<>(DockerImageName.parse("openpolicyagent/opa:1.2.0"))
+                .withCopyFileToContainer(MountableFile.forHostPath("../policies"), "/policies")
+                .withCommand("run", "--server", "--addr=0.0.0.0:8181", "/policies")
+                .withExposedPorts(8181)
+                .waitingFor(Wait.forHttp("/health").forPort(8181));
+    }
+
+    @Bean(destroyMethod = "stop")
+    StubUpstream stubUpstream() throws java.io.IOException {
+        return new StubUpstream();
+    }
+
+    @Bean
+    DynamicPropertyRegistrar upstreamProperties(GenericContainer<?> opaContainer, StubUpstream stub) {
+        return registry -> {
+            registry.add("agentshield.opa.url",
+                    () -> "http://" + opaContainer.getHost() + ":" + opaContainer.getMappedPort(8181));
+            for (String name : new String[] {"tickets", "incidents", "service-logs", "hr-records"}) {
+                registry.add("agentshield.upstreams." + name, stub::url);
+            }
+        };
     }
 
     @Bean
