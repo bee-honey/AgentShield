@@ -26,8 +26,10 @@ public class ApprovalRequests {
                         JsonNode evidence, String traceId) {
         String parametersHash = ApprovalHashes.parametersHash(parameters);
         String actionHash = ApprovalHashes.actionHash(action, target, parametersHash);
-        List<UUID> existing = jdbc.query("SELECT id FROM approval_request WHERE action_hash = ? AND status = 'PENDING' AND expires_at > now()",
-                (rs, i) -> rs.getObject(1, UUID.class), actionHash);
+        List<UUID> existing = jdbc.query("""
+                SELECT id FROM approval_request
+                WHERE action_hash = ? AND action = ? AND target = ? AND parameters_hash = ? AND status = 'PENDING' AND expires_at > now()
+                """, (rs, i) -> rs.getObject(1, UUID.class), actionHash, action, target, parametersHash);
         if (!existing.isEmpty()) {
             return existing.get(0);
         }

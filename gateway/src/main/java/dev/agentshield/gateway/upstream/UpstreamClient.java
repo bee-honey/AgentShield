@@ -63,6 +63,19 @@ public class UpstreamClient {
         }
     }
 
+    /** Plain-HTTP POST to a data source's admin hook, used only by approved remediation. */
+    public void adminPost(String upstream, String path, JsonNode body) {
+        String base = urls.get(upstream);
+        if (base == null) {
+            throw new UpstreamException("no URL configured for upstream " + upstream, null);
+        }
+        try {
+            http.post().uri(base + path).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
+        } catch (Exception e) {
+            throw new UpstreamException("upstream " + upstream + " rejected " + path + ": " + e.getMessage(), e);
+        }
+    }
+
     public static class UpstreamException extends RuntimeException {
         public UpstreamException(String message, Throwable cause) {
             super(message, cause);

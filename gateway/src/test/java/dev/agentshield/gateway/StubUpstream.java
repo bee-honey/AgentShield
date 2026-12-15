@@ -25,10 +25,17 @@ class StubUpstream {
     private final ObjectMapper json = new ObjectMapper();
     private final HttpServer server;
     private final List<String> calledTools = new CopyOnWriteArrayList<>();
+    private final List<String> quarantined = new CopyOnWriteArrayList<>();
+    volatile int quarantineStatus = 200;
 
     StubUpstream() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/mcp", this::handle);
+        server.createContext("/_quarantine", ex -> {
+            quarantined.add(json.readTree(ex.getRequestBody().readAllBytes()).path("record_id").asString());
+            ex.sendResponseHeaders(quarantineStatus, -1);
+            ex.close();
+        });
         server.start();
     }
 
@@ -40,7 +47,13 @@ class StubUpstream {
         return List.copyOf(calledTools);
     }
 
+    List<String> quarantined() {
+        return List.copyOf(quarantined);
+    }
+
     void clear() {
+        quarantined.clear();
+        quarantineStatus = 200;
         calledTools.clear();
     }
 

@@ -111,3 +111,21 @@ def test_ticket_creation_hook_is_plain_http_and_not_an_mcp_tool():
             assert "_tickets" not in {t.name for t in (await c.list_tools()).tools}
 
     run(check)
+
+
+def test_quarantined_log_records_disappear_for_readers():
+    from starlette.testclient import TestClient
+
+    app = service_logs.server.streamable_http_app(stateless_http=True, json_response=True)
+    service_logs._QUARANTINED.clear()
+
+    async def ids():
+        async with Client(service_logs.server) as c:
+            result = await c.call_tool("read_service_logs", {"service": "payments-api", "min_level": "WARN"})
+            return str(result)
+
+    assert "LOG-pay-0005" in run(ids)
+    with TestClient(app) as http:
+        assert http.post("/_quarantine", json={"record_id": "LOG-pay-0005"}).status_code == 200
+    assert "LOG-pay-0005" not in run(ids)
+    service_logs._QUARANTINED.clear()

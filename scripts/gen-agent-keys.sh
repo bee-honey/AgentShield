@@ -44,6 +44,10 @@ for agent in "${AGENTS[@]}"; do
   realm="${realm//$placeholder/$cert_b64}"
 done
 
+# Dev password for the human admin user (DESIGN.md D8). Taken from .env when present.
+[[ -f "$ROOT/.env" ]] && set -a && source "$ROOT/.env" && set +a
+realm="${realm//__ADMIN_USER_PASSWORD__/${AGENTSHIELD_ADMIN_PASSWORD:-admin-user-dev-only}}"
+
 if grep -q '__CERT_' <<<"$realm"; then
   echo "error: unrendered certificate placeholder left in realm template" >&2
   exit 1

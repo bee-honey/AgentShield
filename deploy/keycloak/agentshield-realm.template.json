@@ -6,7 +6,51 @@
   "accessTokenLifespan": 300,
   "revokeRefreshToken": true,
   "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      {"name": "agentshield-admin", "description": "Human administrator: decides approval requests (DESIGN.md D8)"}
+    ]
+  },
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin@agentshield.local",
+      "firstName": "Dev",
+      "lastName": "Admin",
+      "realmRoles": ["agentshield-admin"],
+      "credentials": [{"type": "password", "value": "__ADMIN_USER_PASSWORD__", "temporary": false}]
+    }
+  ],
   "clients": [
+    {
+      "clientId": "agentshield-admin-cli",
+      "name": "AgentShield admin CLI",
+      "description": "Development only: lets a human administrator sign in from scripts/shield-admin.sh (password grant)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": ["basic", "roles"],
+      "optionalClientScopes": [],
+      "attributes": {"access.token.lifespan": "300", "use.refresh.tokens": "false"},
+      "protocolMappers": [
+        {
+          "name": "audience-gateway",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "agentshield-gateway",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
     {
       "clientId": "support-agent",
       "name": "Support Agent",
