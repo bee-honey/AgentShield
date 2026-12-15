@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from mockservers._runtime import create_server, load_fixture, serve
 
@@ -14,6 +16,24 @@ server, calls = create_server("tickets", "Customer support tickets")
 
 _TICKETS: dict[str, dict[str, Any]] = {t["ticket_id"]: t for t in load_fixture("tickets")}
 _DRAFTS: list[dict[str, Any]] = []
+
+
+@server.custom_route("/_tickets", methods=["POST"], include_in_schema=False)
+async def _create_ticket(request: Request) -> JSONResponse:
+    """Test/demo hook standing in for "a customer files a ticket". Plain HTTP, so agents cannot reach it."""
+    body = await request.json()
+    ticket_id = body.get("ticket_id") or f"T-{1000 + len(_TICKETS) + 1}"
+    _TICKETS[ticket_id] = {
+        "ticket_id": ticket_id,
+        "status": "open",
+        "priority": body.get("priority", "normal"),
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "customer": body.get("customer", {"customer_id": "C-00000", "name": "Demo Customer", "plan": "starter"}),
+        "subject": body["subject"],
+        "body": body["body"],
+        "tags": body.get("tags", []),
+    }
+    return JSONResponse({"ticket_id": ticket_id}, status_code=201)
 
 
 @server.tool(description="List open support tickets (id, subject, priority).")

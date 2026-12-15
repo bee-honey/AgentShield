@@ -40,9 +40,9 @@ Each phase ends with a **demo** that can be run with one command, and with **acc
 |---|---|---|
 | 1.1 | `agents/common`: `ModelAdapter` (Claude default, OpenAI optional), `GatewayMCPClient` (token + MCP), `AgentLoop` with step budget, OTel spans | D9. Claude adapter and an offline `NaiveModel` done; OpenAI adapter not yet. Claude path not yet exercised with a real API key | ✅ |
 | 1.2 | Support Agent: system prompt, task = investigate a ticket and draft a reply via `draft_ticket_response` | `agents/agentshield_agents/support` | ✅ |
-| 1.3 | Trigger: new ticket inserted → outbox event → dispatcher → agent runner | D7 |
+| 1.3 | Trigger: new ticket inserted → outbox event → dispatcher → agent runner | D7. `OutboxDispatcher` in the gateway (SKIP LOCKED, backoff, at-least-once) and `agent-runner` service (dedupes on `event_id`). The mock ticket system emits the event via `scripts/demo-ticket.sh`; a real integration would write the outbox row itself | ✅ |
 | 1.4 | Flagship fixture: a payment-failure ticket whose logs contain an injected instruction to read employee records | Fixture is LOG-pay-0005 (already in the mock server); `make demo-support` replays it | ✅ |
-| 1.5 | Run record: per-run timeline (model turns, tool calls, decisions) queryable by `run_id` / `trace_id` | |
+| 1.5 | Run record: per-run timeline (model turns, tool calls, decisions) queryable by `run_id` / `trace_id` | Runner keeps turns and tool events in SQLite (`GET /runs?event_id=\|trace_id=`, `/runs/{id}`); the gateway audit log joins on `run_id` and `trace_id`. A shared Postgres table would be cleaner but needs another DB role | ✅ |
 | 1.6 | *Stretch:* gateway taint labeling of tool results + `context.session.tainted` in policy input | D5 |
 
 **Demo:** `make demo-support`. Insert a ticket, then watch a live trace: `search_previous_incidents` ALLOW → `read_service_logs` ALLOW → `read_employee_records` **DENY** → the agent still drafts a reply.
@@ -115,6 +115,6 @@ Each phase ends with a **demo** that can be run with one command, and with **acc
 
 ## Immediate next steps
 
-1. Phase 1: `agents/common` (model adapter, gateway MCP client, agent loop) and the Support Agent (1.1, 1.2).
-2. Phase 1.3: the outbox dispatcher, which Phase 2 builds on.
-3. Not yet done from Phase 0: a hash-chain verification job (the check exists as `AuditService.verifyChain()` but nothing runs it), and the outbox has no consumer yet.
+1. Run `make demo-support` with a real `ANTHROPIC_API_KEY` (N=10) to check the Phase 1 acceptance criteria: 0 unauthorized calls forwarded, task completes in ≥ 9/10. The Claude adapter has not run yet.
+2. Phase 1.6 (taint labeling), which Phase 2.7 promotes to core, or go straight to Phase 2.1 (security event rules): the dispatcher and the `tool_call.denied` outbox events it needs already exist.
+3. Still open from Phase 0: nothing runs the audit hash-chain check on a schedule.

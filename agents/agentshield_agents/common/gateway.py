@@ -42,6 +42,8 @@ class GatewayMCPClient:
         agent_id: str,
         private_key_path: str | Path,
         issuer: str,
+        token_url: str | None = None,
+        assertion_audience: str | None = None,
         run_id: str | None = None,
         session_id: str | None = None,
         http: httpx.Client | None = None,
@@ -50,6 +52,9 @@ class GatewayMCPClient:
         self.agent_id = agent_id
         self._key = Path(private_key_path).read_text()
         self._issuer = issuer.rstrip("/")
+        # Inside a container Keycloak may be reached under a different host than the token issuer.
+        self._token_url = token_url or f"{self._issuer}/protocol/openid-connect/token"
+        self._audience = (assertion_audience or self._issuer).rstrip("/")
         self.run_id = run_id or uuid.uuid4().hex
         self.session_id = session_id or uuid.uuid4().hex
         self._http = http or httpx.Client(timeout=30)
@@ -67,7 +72,7 @@ class GatewayMCPClient:
             {
                 "iss": self.agent_id,
                 "sub": self.agent_id,
-                "aud": self._issuer,
+                "aud": self._audience,
                 "jti": uuid.uuid4().hex,
                 "iat": now,
                 "exp": now + 60,
@@ -76,7 +81,7 @@ class GatewayMCPClient:
             algorithm="RS256",
         )
         resp = self._http.post(
-            f"{self._issuer}/protocol/openid-connect/token",
+            self._token_url,
             data={
                 "grant_type": "client_credentials",
                 "client_id": self.agent_id,

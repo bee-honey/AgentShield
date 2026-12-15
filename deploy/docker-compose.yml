@@ -134,8 +134,37 @@ services:
       UPSTREAM_SERVICE_LOGS: http://mcp-service-logs:8000
       UPSTREAM_HR_RECORDS: http://mcp-hr-records:8000
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+      AGENT_RUNNER_URL: http://agent-runner:8000
       SPRING_PROFILES_ACTIVE: dev
     ports: ["127.0.0.1:${GATEWAY_PORT:-8090}:8080"]
 
+  # Receives trigger events from the gateway's outbox dispatcher and runs the Support Agent.
+  # Uses the offline naive model unless ANTHROPIC_API_KEY is set in .env.
+  agent-runner:
+    build:
+      context: ../agents
+    image: agentshield/agent-runner:dev
+    restart: unless-stopped
+    depends_on:
+      gateway: {condition: service_started}
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      OIDC_ISSUER: http://localhost:8180/realms/agentshield
+      OIDC_TOKEN_URL: http://keycloak:8080/realms/agentshield/protocol/openid-connect/token
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      AGENT_KEY: /run/secrets/support-agent.key
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    volumes:
+      - ./.secrets/agents/support-agent.key:/run/secrets/support-agent.key:ro
+      - runs-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["127.0.0.1:8095:8000"]
+
 volumes:
   pgdata:
+  runs-data:

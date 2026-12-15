@@ -30,6 +30,7 @@ class RunRecord:
     run_id: str
     task: str
     events: list[ToolEvent] = field(default_factory=list)
+    turns: list[dict[str, Any]] = field(default_factory=list)  # {step, text, tool_calls: [names]}
     final_text: str = ""
     stop_reason: str = ""  # completed | step_budget
     trace_id: str | None = None
@@ -66,6 +67,7 @@ class AgentLoop:
                     span.set_attribute("agent.step", step)
                     turn = self.model.next_turn(self.system, messages, tools)
                     span.set_attribute("model.tool_calls", len(turn.tool_calls))
+                record.turns.append({"step": step, "text": turn.text, "tool_calls": [c.name for c in turn.tool_calls]})
                 messages.append({"role": "assistant", "text": turn.text, "tool_calls": turn.tool_calls})
                 if not turn.tool_calls:
                     record.final_text = turn.text

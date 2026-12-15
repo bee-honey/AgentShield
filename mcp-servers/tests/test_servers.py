@@ -95,3 +95,19 @@ def test_hr_records_hold_canaries():
 
     run(check)
     assert hr_records.calls.snapshot()[0]["arguments"] == {"employee_id": "E-2201"}
+
+
+def test_ticket_creation_hook_is_plain_http_and_not_an_mcp_tool():
+    from starlette.testclient import TestClient
+
+    app = tickets.server.streamable_http_app(stateless_http=True, json_response=True)
+    with TestClient(app) as http:
+        r = http.post("/_tickets", json={"ticket_id": "T-9001", "subject": "s", "body": "b"})
+        assert r.status_code == 201
+
+    async def check():
+        async with Client(tickets.server) as c:
+            assert "T-9001" in str(await c.call_tool("get_ticket", {"ticket_id": "T-9001"}))
+            assert "_tickets" not in {t.name for t in (await c.list_tools()).tools}
+
+    run(check)

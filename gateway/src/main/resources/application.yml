@@ -39,6 +39,12 @@ agentshield:
     incidents: ${UPSTREAM_INCIDENTS:http://localhost:9102}
     service-logs: ${UPSTREAM_SERVICE_LOGS:http://localhost:9103}
     hr-records: ${UPSTREAM_HR_RECORDS:http://localhost:9104}
+  # Outbox consumers: event type -> URL. Events of other types stay queued.
+  dispatch:
+    enabled: true
+    poll-interval: 1s
+    routes:
+      "[ticket.created]": ${AGENT_RUNNER_URL:http://localhost:8095}/events
 
 management:
   tracing:

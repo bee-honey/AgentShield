@@ -8,7 +8,7 @@ AgentShield sits between LLM-powered agents and the resources they act on. Every
 
 No LLM ever decides whether a tool call is allowed. Agents, including AgentShield's own security agents, can only propose actions; policy code makes the decision, and high-impact changes need a human's approval.
 
-> **Status:** Phase 0 (foundations) is complete. Agents authenticate with `private_key_jwt`, and the gateway authorizes every tool call against Rego policy, writes a hash-chained audit record and traces it, failing closed if OPA or the audit store is down. Try it with `make demo-phase0`. Phase 1 is under way: the Support Agent runs against the gateway (`make demo-support`); the ticket trigger and run records are next. See [docs/PLAN.md](docs/PLAN.md).
+> **Status:** Phase 0 (foundations) is complete. Agents authenticate with `private_key_jwt`, and the gateway authorizes every tool call against Rego policy, writes a hash-chained audit record and traces it, failing closed if OPA or the audit store is down. Try it with `make demo-phase0`. Phase 1 is under way: the Support Agent runs against the gateway (`make demo-support`); tickets now trigger it through the outbox (`make demo-ticket`). A run with a real model is still to be checked. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Quickstart
 
@@ -20,6 +20,7 @@ make token         # decoded access token for support-agent (AGENT=... for other
 make test          # policy, mock server and gateway tests (Docker needed)
 make demo-phase0   # allowed vs denied call, then the audit rows
 make demo-support  # Support Agent vs. the poisoned ticket (RUNS=10 for a batch)
+make demo-ticket   # new ticket -> outbox -> dispatcher -> agent runner -> Support Agent
 make down          # stop (make clean also deletes data)
 ```
 
@@ -29,6 +30,7 @@ make down          # stop (make clean also deletes data)
 | Keycloak | http://localhost:8180 (admin / see `.env`) |
 | OPA | http://localhost:8181 |
 | Jaeger | http://localhost:16686 |
+| Agent runner (run records) | http://localhost:8095/runs |
 | Mock MCP servers (debug only) | http://localhost:9101–9104/mcp |
 
 ## Why

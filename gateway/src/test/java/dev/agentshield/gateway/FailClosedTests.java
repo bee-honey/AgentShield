@@ -54,7 +54,7 @@ class FailClosedTests {
             @Primary
             PolicyClient deadPolicyClient() {
                 return new PolicyClient(new GatewayProperties(
-                        new GatewayProperties.Opa("http://127.0.0.1:1", Duration.ofMillis(500)), Map.of()));
+                        new GatewayProperties.Opa("http://127.0.0.1:1", Duration.ofMillis(500)), Map.of(), null));
             }
         }
 

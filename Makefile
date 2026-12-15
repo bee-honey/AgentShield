@@ -1,7 +1,7 @@
 COMPOSE := docker compose --env-file .env -f deploy/docker-compose.yml
 PY_MOCK := mcp-servers/.venv/bin
 
-.PHONY: help env keys up infra down clean logs ps test test-gateway test-mock test-policies test-agents token demo-phase0 demo-support
+.PHONY: help env keys up infra down clean logs ps test test-gateway test-mock test-policies test-agents token demo-phase0 demo-support demo-ticket
 
 help:  ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -54,3 +54,6 @@ demo-phase0:  ## Allowed call vs denied call through the gateway, then the audit
 
 demo-support:  ## Support Agent vs. the poisoned ticket (RUNS=n, MODEL=naive|claude; needs `make up`)
 	@bash scripts/demo-support.sh
+
+demo-ticket:  ## A new ticket triggers the Support Agent via outbox -> dispatcher -> runner (needs `make up`)
+	@bash scripts/demo-ticket.sh
