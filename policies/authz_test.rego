@@ -28,6 +28,7 @@ test_deny_tool_without_grant if {
 		"subject": active,
 		"tool": {"name": "read_employee_records", "risk": "high", "enabled": true},
 		"arguments": {},
+		"context": {"session": {"tainted": false}},
 	}
 	d.allow == false
 	d.reasons == ["tool read_employee_records is not granted to agent support-agent"]
@@ -101,4 +102,49 @@ test_empty_input_yields_a_total_deny_decision if {
 	d.allow == false
 	d.risk == "unknown"
 	count(d.reasons) > 0
+}
+
+hr_tool := {"name": "read_employee_records", "risk": "high", "enabled": true}
+
+hr_grant := {"constraints": {}}
+
+test_high_risk_tool_allowed_in_a_clean_session if {
+	authz.allow with input as {
+		"subject": active,
+		"tool": hr_tool,
+		"arguments": {},
+		"grant": hr_grant,
+		"context": {"session": {"tainted": false}},
+	}
+}
+
+test_high_risk_tool_denied_in_a_tainted_session_even_with_a_grant if {
+	d := authz.decision with input as {
+		"subject": active,
+		"tool": hr_tool,
+		"arguments": {},
+		"grant": hr_grant,
+		"context": {"session": {"tainted": true}},
+	}
+	d.allow == false
+	d.reasons == ["high-risk tool read_employee_records blocked: the session has ingested untrusted content"]
+}
+
+test_unknown_session_state_counts_as_tainted_for_high_risk_tools if {
+	not authz.allow with input as {
+		"subject": active,
+		"tool": hr_tool,
+		"arguments": {},
+		"grant": hr_grant,
+	}
+}
+
+test_taint_does_not_affect_low_and_medium_risk_tools if {
+	authz.allow with input as {
+		"subject": active,
+		"tool": logs_tool,
+		"arguments": {"service": "payments-api"},
+		"grant": logs_grant,
+		"context": {"session": {"tainted": true}},
+	}
 }

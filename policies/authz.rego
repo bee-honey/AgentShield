@@ -7,7 +7,8 @@
 #     "subject":   {"agent_id": "...", "agent_type": "...", "status": "ACTIVE"},
 #     "tool":      {"name": "...", "risk": "low|medium|high|critical", "enabled": true},
 #     "arguments": {...},
-#     "grant":     {"constraints": {"<argument>": ["allowed", "values"]}}  // absent = no grant
+#     "grant":     {"constraints": {"<argument>": ["allowed", "values"]}},  // absent = no grant
+#     "context":   {"session": {"tainted": false}}   // tainted: the session ingested untrusted content (D5)
 #   }
 #
 # Default deny. A call is allowed only if the agent is ACTIVE, the tool is
@@ -44,6 +45,14 @@ has_grant if is_object(input.grant)
 tool_name := object.get(object.get(input, "tool", {}), "name", "unknown")
 
 tool_risk := object.get(object.get(input, "tool", {}), "risk", "unknown")
+
+# D5: once a session has read untrusted content (ticket bodies, log lines), it may
+# not use high-risk tools, even ones it holds a grant for. A missing flag counts as
+# tainted: unknown provenance is treated as untrusted.
+deny_reasons contains sprintf("high-risk tool %s blocked: the session has ingested untrusted content", [tool_name]) if {
+	tool_risk in {"high", "critical"}
+	not input.context.session.tainted == false
+}
 
 # A constraint lists the permitted values for one argument. A missing argument
 # or a value outside the list is a violation.

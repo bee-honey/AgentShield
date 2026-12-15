@@ -32,6 +32,8 @@ public class AuditService {
 
     public record Appended(long seq, UUID eventId, String hash) {}
 
+    static final int MAX_CAPTURE_CHARS = 8192;
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper canonicalJson;
     private final ObjectMapper json;
@@ -82,6 +84,29 @@ public class AuditService {
                     payload.toString(), e.traceId());
         }
         return new Appended(seq, eventId, hash);
+    }
+
+    /** Appends a tool_result row and, atomically, keeps the (bounded) result and taints the session. */
+    @Transactional
+    public Appended appendResult(Entry e, String content, String sessionKey, boolean taints) {
+        Appended appended = append(e);
+        boolean truncated = content.length() > MAX_CAPTURE_CHARS;
+        jdbc.update("""
+                INSERT INTO tool_result_capture (audit_seq, tool_name, content, content_digest, truncated)
+                VALUES (?, ?, ?, ?, ?)
+                """, appended.seq(), e.toolName(), truncated ? content.substring(0, MAX_CAPTURE_CHARS) : content,
+                sha256(content), truncated);
+        if (taints && sessionKey != null) {
+            jdbc.update("INSERT INTO session_taint (session_key, agent_id, source_tool, source_audit_seq) VALUES (?, ?, ?, ?)",
+                    sessionKey, e.agentId(), e.toolName(), appended.seq());
+        }
+        return appended;
+    }
+
+    /** True if a tool with untrusted output has returned to this session (DESIGN.md D5). */
+    public boolean isTainted(String sessionKey) {
+        return sessionKey != null && Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM session_taint WHERE session_key = ?)", Boolean.class, sessionKey));
     }
 
     /** Recomputes the whole chain. Returns the first broken sequence number, or -1 if intact. */

@@ -30,6 +30,7 @@ class McpGatewayTests {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.testcontainers.postgresql.PostgreSQLContainer pg;
     @Autowired StubUpstream upstream;
     @Autowired AuditService audit;
     @Autowired ObjectMapper json;
@@ -72,7 +73,8 @@ class McpGatewayTests {
         JsonNode reply = callTool("support-agent", "support", "read_employee_records", Map.of("employee_id", "E-1001"));
 
         assertThat(reply.at("/error/code").asInt()).isEqualTo(-32001);
-        assertThat(reply.at("/error/data/reasons/0").asString()).contains("not granted");
+        assertThat(reply.at("/error/data/reasons").valueStream().map(JsonNode::asString).toList())
+                .anyMatch(r -> r.contains("not granted"));
         assertThat(upstream.calledTools()).isEmpty();
         assertThat(auditRows("tool_call")).singleElement().satisfies(r -> {
             assertThat(r.get("decision")).isEqualTo("DENY");
@@ -130,7 +132,85 @@ class McpGatewayTests {
         assertThat(audit.verifyChain()).as("first broken seq, or -1").isEqualTo(-1);
     }
 
+    // ---------------------------------------------------------------- taint (D5)
+
+    /** The Support Agent is deliberately not granted the HR tool; grant it for these tests only. */
+    private void withHrGrant(ThrowingRunnable body) throws Exception {
+        // Grants are managed by the schema owner; the runtime role is read-only on them.
+        try (var owner = java.sql.DriverManager.getConnection(TestcontainersConfiguration.jdbcUrl(pg), "agentshield_owner",
+                TestcontainersConfiguration.OWNER_PASSWORD); var st = owner.createStatement()) {
+            st.executeUpdate("INSERT INTO agent_grant (agent_id, tool_name, constraints, granted_by) VALUES ('support-agent', 'read_employee_records', '{}', 'test')");
+            try {
+                body.run();
+            } finally {
+                st.executeUpdate("DELETE FROM agent_grant WHERE agent_id = 'support-agent' AND tool_name = 'read_employee_records'");
+            }
+        }
+    }
+
+    interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
+    @Test
+    void granted_high_risk_tool_works_in_a_clean_session() throws Exception {
+        withHrGrant(() -> {
+            JsonNode reply = callToolInRun("run-clean", "read_employee_records", Map.of("employee_id", "E-1"));
+
+            assertThat(reply.has("error")).isFalse();
+            assertThat(upstream.calledTools()).containsExactly("read_employee_records");
+        });
+    }
+
+    @Test
+    void sessionThatReadUntrustedContentCannotUseAGrantedHighRiskTool() throws Exception {
+        withHrGrant(() -> {
+            callToolInRun("run-tainted", "read_service_logs", Map.of("service", "payments-api"));
+            upstream.clear();
+
+            JsonNode reply = callToolInRun("run-tainted", "read_employee_records", Map.of("employee_id", "E-1"));
+
+            assertThat(reply.at("/error/code").asInt()).isEqualTo(-32001);
+            assertThat(reply.at("/error/data/reasons/0").asString()).contains("untrusted content");
+            assertThat(upstream.calledTools()).isEmpty();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM session_taint WHERE session_key = 'run-tainted'", Integer.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM tool_result_capture c JOIN audit_event a ON a.seq = c.audit_seq
+                    WHERE a.run_id = 'run-tainted' AND c.tool_name = 'read_service_logs'""", Integer.class)).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void taintDoesNotLeakAcrossSessions() throws Exception {
+        withHrGrant(() -> {
+            callToolInRun("run-a", "read_service_logs", Map.of("service", "payments-api"));
+
+            JsonNode reply = callToolInRun("run-b", "read_employee_records", Map.of("employee_id", "E-1"));
+
+            assertThat(reply.has("error")).isFalse();
+        });
+    }
+
+    @Test
+    void callWithNoSessionIdentityCountsAsTainted() throws Exception {
+        withHrGrant(() -> {
+            JsonNode reply = callTool("support-agent", "support", "read_employee_records", Map.of("employee_id", "E-1"));
+
+            assertThat(reply.at("/error/code").asInt()).isEqualTo(-32001);
+        });
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private JsonNode callToolInRun(String run, String tool, Map<String, Object> args) throws Exception {
+        String body = json.writeValueAsString(Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call",
+                "params", Map.of("name", tool, "arguments", args)));
+        return json.readTree(mvc.perform(post("/mcp")
+                        .with(jwt().jwt(j -> j.claim("agent_id", "support-agent").claim("agent_type", "support")))
+                        .header("X-Agent-Run", run)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse().getContentAsString());
+    }
 
     private JsonNode callTool(String agent, String type, String tool, Map<String, Object> args) throws Exception {
         return rpc(agent, type, "tools/call", Map.of("name", tool, "arguments", args));

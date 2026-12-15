@@ -77,7 +77,7 @@ class GatewayApplicationTests {
                     .hasMessageContaining("append-only");
             assertThatThrownBy(() -> st.executeUpdate("DELETE FROM audit_event WHERE seq = -42"))
                     .hasMessageContaining("append-only");
-            assertThatThrownBy(() -> st.executeUpdate("TRUNCATE audit_event"))
+            assertThatThrownBy(() -> st.executeUpdate("TRUNCATE audit_event CASCADE"))
                     .hasMessageContaining("append-only");
         }
     }

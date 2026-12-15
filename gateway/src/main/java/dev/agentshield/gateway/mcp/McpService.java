@@ -143,6 +143,10 @@ public class McpService {
         input.put("subject", Map.of("agent_id", agent.agentId(), "agent_type", agent.agentType(), "status", agent.status()));
         input.put("tool", Map.of("name", tool.name(), "risk", tool.risk(), "enabled", tool.enabled()));
         input.put("arguments", json.convertValue(args, Map.class));
+        // D5: a session with no identity cannot be shown to be clean, so it counts as tainted.
+        String sessionKey = caller.runId() != null ? caller.runId() : caller.sessionId();
+        boolean tainted = sessionKey == null || audit.isTainted(sessionKey);
+        input.put("context", Map.of("session", Map.of("tainted", tainted)));
         registry.findGrant(agent.agentId(), tool.name())
                 .ifPresent(g -> input.put("grant", Map.of("constraints", g.constraints())));
 
@@ -176,10 +180,15 @@ public class McpService {
         try {
             JsonNode result = traced("upstream.call", caller, toolName,
                     () -> upstream.request(tool.upstream(), "tools/call", forward), r -> "ok");
-            recordResult(caller, toolName, "ok", started, decision);
+            // Tools with untrusted output taint the session; if that cannot be recorded, the agent
+            // must not receive the content (fail closed).
+            boolean recorded = recordResult(caller, toolName, "ok", started, decision, tool.untrustedOutput() ? result : null, sessionKey);
+            if (!recorded && tool.untrustedOutput()) {
+                return error(id, AUDIT_UNAVAILABLE, "Audit log unavailable; the result was withheld", null);
+            }
             return result(id, result);
         } catch (UpstreamException e) {
-            recordResult(caller, toolName, "error", started, decision);
+            recordResult(caller, toolName, "error", started, decision, null, sessionKey);
             return error(id, UPSTREAM_FAILED, "Upstream call failed", null);
         }
     }
@@ -200,13 +209,22 @@ public class McpService {
         }
     }
 
-    private void recordResult(Caller caller, String tool, String status, long startedNanos, Decision decision) {
+    /** Records the outcome of an allowed call. With {@code capture}, also keeps the result and taints the session. */
+    private boolean recordResult(Caller caller, String tool, String status, long startedNanos, Decision decision,
+                                 JsonNode capture, String sessionKey) {
+        var entry = new AuditService.Entry("tool_result", caller.agentId(), caller.sessionId(), caller.runId(),
+                caller.traceId(), tool, null, "ALLOW", List.of(), null, decision.policyVersion(), status,
+                (int) ((System.nanoTime() - startedNanos) / 1_000_000), null);
         try {
-            audit.append(new AuditService.Entry("tool_result", caller.agentId(), caller.sessionId(), caller.runId(),
-                    caller.traceId(), tool, null, "ALLOW", List.of(), null, decision.policyVersion(), status,
-                    (int) ((System.nanoTime() - startedNanos) / 1_000_000), null));
+            if (capture != null) {
+                audit.appendResult(entry, capture.toString(), sessionKey, true);
+            } else {
+                audit.append(entry);
+            }
+            return true;
         } catch (RuntimeException e) {
             log.error("could not record result of an allowed call to {}", tool, e);
+            return false;
         }
     }
 
